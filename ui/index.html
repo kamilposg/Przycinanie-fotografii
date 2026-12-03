@@ -1,0 +1,1216 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Przycinanie zdjęć</title>
+  <script src="qrc:///qtwebchannel/qwebchannel.js"></script>
+  <style>
+    :root {
+      --bg-app: #0f172a;
+      --bg-panel: #1e293b;
+      --bg-card: #263348;
+      --bg-input: #0f172a;
+      --border: #334155;
+      --text-main: #f8fafc;
+      --text-muted: #94a3b8;
+      --accent: #10b981;
+      --accent-hover: #059669;
+      --btn-secondary: #3b82f6;
+      --btn-secondary-hover: #2563eb;
+      --danger: #ef4444;
+      --warning: #f59e0b;
+      --canvas-dot: #1e293b;
+      --mask-bg: rgba(15, 23, 42, 0.68);
+      --shadow-stage: 0 20px 50px rgba(0, 0, 0, 0.6);
+    }
+
+    body.light-theme {
+      --bg-app: #f1f5f9;
+      --bg-panel: #ffffff;
+      --bg-card: #f8fafc;
+      --bg-input: #ffffff;
+      --border: #cbd5e1;
+      --text-main: #0f172a;
+      --text-muted: #64748b;
+      --accent: #10b981;
+      --accent-hover: #059669;
+      --btn-secondary: #2563eb;
+      --btn-secondary-hover: #1d4ed8;
+      --danger: #dc2626;
+      --warning: #d97706;
+      --canvas-dot: #cbd5e1;
+      --mask-bg: rgba(15, 23, 42, 0.52);
+      --shadow-stage: 0 12px 32px rgba(15, 23, 42, 0.16);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    }
+
+    body {
+      background-color: var(--bg-app);
+      color: var(--text-main);
+      height: 100vh;
+      width: 100vw;
+      overflow: hidden;
+      display: flex;
+      transition: background-color 0.2s, color 0.2s;
+    }
+
+    /* Lewy panel: Ustawienia */
+    .sidebar {
+      width: 420px;
+      min-width: 380px;
+      background-color: var(--bg-panel);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      padding: 20px 24px;
+      gap: 16px;
+      overflow-y: auto;
+      z-index: 10;
+    }
+
+    .app-header {
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 12px;
+    }
+
+    .app-header h1 {
+      font-size: 1.35rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      color: var(--text-main);
+    }
+
+    .app-header p {
+      font-size: 0.84rem;
+      color: var(--text-muted);
+      margin-top: 3px;
+    }
+
+    .card {
+      background-color: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .card-header-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .card-title {
+      font-size: 0.85rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-muted);
+    }
+
+    .field-group {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .field-group label {
+      font-size: 0.86rem;
+      color: var(--text-main);
+      font-weight: 500;
+    }
+
+    .path-row {
+      display: flex;
+      gap: 8px;
+    }
+
+    input[type="text"],
+    input[type="number"] {
+      background-color: var(--bg-input);
+      border: 1px solid var(--border);
+      color: var(--text-main);
+      border-radius: 8px;
+      padding: 8px 11px;
+      font-size: 0.9rem;
+      outline: none;
+      transition: border-color 0.2s;
+    }
+
+    input[type="text"]:focus,
+    input[type="number"]:focus {
+      border-color: var(--btn-secondary);
+    }
+
+    .path-row input[type="text"] {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .btn {
+      border: none;
+      border-radius: 8px;
+      padding: 8px 13px;
+      font-size: 0.86rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background-color 0.2s, transform 0.1s;
+      color: #fff;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+    }
+
+    .btn:active {
+      transform: scale(0.98);
+    }
+
+    .btn-browse {
+      background-color: var(--btn-secondary);
+      white-space: nowrap;
+    }
+
+    .btn-browse:hover {
+      background-color: var(--btn-secondary-hover);
+    }
+
+    /* Siatka przycinania */
+    .crop-grid {
+      display: grid;
+      grid-template-columns: 1fr 1.1fr 1fr;
+      grid-template-rows: auto auto auto;
+      gap: 10px;
+      align-items: center;
+      justify-items: center;
+      margin-top: 2px;
+    }
+
+    .crop-input-box {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      width: 100%;
+    }
+
+    .crop-input-box span {
+      font-size: 0.74rem;
+      color: var(--text-muted);
+      font-weight: 600;
+    }
+
+    .crop-input-box input {
+      width: 82px;
+      text-align: center;
+      font-weight: 600;
+      font-size: 0.94rem;
+    }
+
+    .crop-center-box {
+      grid-column: 2;
+      grid-row: 2;
+      width: 100%;
+      height: 58px;
+      background-color: var(--bg-input);
+      border: 2px dashed var(--border);
+      border-radius: 8px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.75rem;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      color: var(--text-muted);
+      text-align: center;
+      padding: 4px;
+    }
+
+    .pos-top { grid-column: 2; grid-row: 1; }
+    .pos-left { grid-column: 1; grid-row: 2; }
+    .pos-right { grid-column: 3; grid-row: 2; }
+    .pos-bottom { grid-column: 2; grid-row: 3; }
+
+    /* Sekcja prostowania / obrotu */
+    .rotate-control {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .rotate-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.85rem;
+    }
+
+    .rotate-value-wrap {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .rotate-value-wrap input {
+      width: 68px;
+      padding: 5px 8px;
+      text-align: center;
+      font-weight: 600;
+      font-size: 0.88rem;
+    }
+
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--accent);
+      cursor: pointer;
+    }
+
+    .rotate-ticks {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.72rem;
+      color: var(--text-muted);
+      margin-top: -4px;
+    }
+
+    .btn-reset {
+      background-color: transparent;
+      border: 1px solid var(--border);
+      color: var(--text-muted);
+      font-size: 0.78rem;
+      padding: 4px 9px;
+    }
+
+    .btn-reset:hover {
+      background-color: var(--bg-input);
+      color: var(--text-main);
+    }
+
+    .btn-primary {
+      background-color: var(--accent);
+      color: #052e16;
+      font-size: 1rem;
+      font-weight: 700;
+      padding: 13px;
+      width: 100%;
+      margin-top: auto;
+      box-shadow: 0 4px 14px rgba(16, 185, 129, 0.25);
+    }
+
+    .btn-primary:hover {
+      background-color: var(--accent-hover);
+      color: #fff;
+    }
+
+    .btn-primary:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
+
+    /* Prawy panel: Podgląd na żywo */
+    .preview-area {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      background-color: var(--bg-app);
+      position: relative;
+      overflow: hidden;
+    }
+
+    .preview-topbar {
+      height: 56px;
+      background-color: var(--bg-panel);
+      border-bottom: 1px solid var(--border);
+      padding: 0 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 0.88rem;
+      gap: 16px;
+    }
+
+    .preview-title {
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .preview-title span:first-child {
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .badge {
+      background-color: var(--bg-card);
+      border: 1px solid var(--border);
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      color: var(--text-muted);
+      white-space: nowrap;
+    }
+
+    .topbar-right {
+      display: flex;
+      align-items: center;
+      gap: 20px;
+    }
+
+    .preview-stats {
+      display: flex;
+      gap: 14px;
+      color: var(--text-muted);
+      font-size: 0.84rem;
+      white-space: nowrap;
+    }
+
+    .preview-stats strong {
+      color: var(--text-main);
+    }
+
+    /* Przełącznik motywu na górze */
+    .theme-toggle {
+      display: inline-flex;
+      align-items: center;
+      background-color: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 3px;
+      gap: 2px;
+    }
+
+    .theme-btn {
+      border: none;
+      background: transparent;
+      color: var(--text-muted);
+      font-size: 0.78rem;
+      font-weight: 600;
+      padding: 5px 11px;
+      border-radius: 999px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      transition: all 0.2s;
+    }
+
+    .theme-btn.active {
+      background-color: var(--btn-secondary);
+      color: #ffffff;
+      box-shadow: 0 2px 6px rgba(37, 99, 235, 0.3);
+    }
+
+    .canvas-container {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 36px;
+      overflow: hidden;
+      background-image: radial-gradient(var(--canvas-dot) 1.2px, transparent 1.2px);
+      background-size: 20px 20px;
+      position: relative;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    .image-stage {
+      position: relative;
+      display: inline-block;
+      box-shadow: var(--shadow-stage);
+      line-height: 0;
+      max-width: 100%;
+      max-height: 100%;
+      user-select: none;
+      -webkit-user-select: none;
+      overflow: visible;
+    }
+
+    .image-stage img {
+      max-width: calc(100vw - 492px);
+      max-height: calc(100vh - 130px);
+      display: block;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-user-drag: none;
+      pointer-events: none;
+    }
+
+    /* Ramka przycięcia z ogromnym cieniem przyciemniającym obszar poza ramką (działa też przy obrocie!) */
+    .crop-frame {
+      position: absolute;
+      border: 2px solid #ffffff;
+      box-shadow:
+        0 0 0 1px rgba(0, 0, 0, 0.6),
+        0 0 0 9999px var(--mask-bg);
+      pointer-events: auto;
+      cursor: move;
+      z-index: 10;
+      transform-origin: center center;
+    }
+
+    .crop-frame.invalid {
+      border-color: var(--danger);
+    }
+
+    /* Siatka trójpodziału (Rule of Thirds) wewnątrz ramki jak w aplikacji Zdjęcia Windows */
+    .grid-line {
+      position: absolute;
+      background-color: rgba(255, 255, 255, 0.38);
+      pointer-events: none;
+    }
+    .grid-v1 { top: 0; bottom: 0; left: 33.333%; width: 1px; }
+    .grid-v2 { top: 0; bottom: 0; left: 66.666%; width: 1px; }
+    .grid-h1 { left: 0; right: 0; top: 33.333%; height: 1px; }
+    .grid-h2 { left: 0; right: 0; top: 66.666%; height: 1px; }
+
+    /* Interaktywne linie krawędzi do chwytania */
+    .crop-edge {
+      position: absolute;
+      pointer-events: auto;
+      z-index: 15;
+    }
+    .edge-top { top: -6px; left: 8px; right: 8px; height: 12px; cursor: ns-resize; }
+    .edge-bottom { bottom: -6px; left: 8px; right: 8px; height: 12px; cursor: ns-resize; }
+    .edge-left { left: -6px; top: 8px; bottom: 8px; width: 12px; cursor: ew-resize; }
+    .edge-right { right: -6px; top: 8px; bottom: 8px; width: 12px; cursor: ew-resize; }
+
+    /* Uchwyty (handles) na krawędziach i rogach ramki przycięcia */
+    .crop-handle {
+      position: absolute;
+      width: 15px;
+      height: 15px;
+      background-color: #10b981;
+      border: 2.5px solid #ffffff;
+      border-radius: 50%;
+      z-index: 25;
+      pointer-events: auto;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.65);
+      transition: background-color 0.1s;
+    }
+
+    .crop-handle:hover,
+    .crop-handle.active {
+      background-color: #34d399;
+      box-shadow: 0 0 0 4px rgba(16, 185, 129, 0.35), 0 2px 8px rgba(0, 0, 0, 0.65);
+    }
+
+    /* Środki krawędzi */
+    .handle-top { top: -8px; left: 50%; margin-left: -7.5px; cursor: ns-resize; }
+    .handle-bottom { bottom: -8px; left: 50%; margin-left: -7.5px; cursor: ns-resize; }
+    .handle-left { left: -8px; top: 50%; margin-top: -7.5px; cursor: ew-resize; }
+    .handle-right { right: -8px; top: 50%; margin-top: -7.5px; cursor: ew-resize; }
+
+    /* Narożniki */
+    .handle-nw { top: -8px; left: -8px; cursor: nwse-resize; }
+    .handle-ne { top: -8px; right: -8px; cursor: nesw-resize; }
+    .handle-sw { bottom: -8px; left: -8px; cursor: nesw-resize; }
+    .handle-se { bottom: -8px; right: -8px; cursor: nwse-resize; }
+
+    /* Uchwyt obrotu nad górną krawędzią ramki */
+    .rotate-stem {
+      position: absolute;
+      top: -26px;
+      left: 50%;
+      width: 2px;
+      height: 18px;
+      margin-left: -1px;
+      background-color: #ffffff;
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
+      pointer-events: none;
+      z-index: 20;
+    }
+
+    .rotate-handle {
+      position: absolute;
+      top: -42px;
+      left: 50%;
+      width: 20px;
+      height: 20px;
+      margin-left: -10px;
+      background-color: #3b82f6;
+      border: 2.5px solid #ffffff;
+      border-radius: 50%;
+      z-index: 30;
+      pointer-events: auto;
+      cursor: grab;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.65);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #fff;
+      font-size: 11px;
+      font-weight: bold;
+    }
+
+    .rotate-handle:hover,
+    .rotate-handle.active {
+      background-color: #2563eb;
+      box-shadow: 0 0 0 4px rgba(59, 130, 246, 0.35), 0 2px 8px rgba(0, 0, 0, 0.65);
+    }
+
+    .rotate-handle.active {
+      cursor: grabbing;
+    }
+
+    /* Nakładka wskaźnika kąta podczas obracania */
+    .angle-pill {
+      position: absolute;
+      top: 12px;
+      left: 50%;
+      transform: translateX(-50%);
+      background-color: rgba(15, 23, 42, 0.85);
+      color: #ffffff;
+      padding: 4px 12px;
+      border-radius: 999px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      pointer-events: none;
+      z-index: 40;
+      opacity: 0;
+      transition: opacity 0.15s;
+      border: 1px solid rgba(255,255,255,0.2);
+    }
+
+    .angle-pill.visible {
+      opacity: 1;
+    }
+
+    .placeholder-box {
+      text-align: center;
+      color: var(--text-muted);
+      background-color: var(--bg-panel);
+      border: 1px dashed var(--border);
+      padding: 40px 48px;
+      border-radius: 16px;
+      max-width: 460px;
+    }
+
+    .placeholder-box h3 {
+      color: var(--text-main);
+      margin-bottom: 8px;
+      font-size: 1.1rem;
+    }
+
+    /* Powiadomienie Toast */
+    .toast {
+      position: fixed;
+      bottom: 24px;
+      right: 24px;
+      background-color: var(--bg-panel);
+      border-left: 4px solid var(--accent);
+      border-top: 1px solid var(--border);
+      border-right: 1px solid var(--border);
+      border-bottom: 1px solid var(--border);
+      color: var(--text-main);
+      padding: 16px 20px;
+      border-radius: 10px;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+      max-width: 420px;
+      z-index: 100;
+      transform: translateY(150%);
+      transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+      white-space: pre-line;
+    }
+
+    .toast.show {
+      transform: translateY(0);
+    }
+
+    .toast.error { border-left-color: var(--danger); }
+    .toast.warning { border-left-color: var(--warning); }
+    .toast.info { border-left-color: var(--btn-secondary); }
+    .toast.success { border-left-color: var(--accent); }
+
+    .toast-title {
+      font-weight: 700;
+      font-size: 0.95rem;
+      margin-bottom: 4px;
+    }
+
+    .toast-msg {
+      font-size: 0.85rem;
+      color: var(--text-muted);
+    }
+  </style>
+</head>
+<body>
+
+  <!-- LEWY PANEL: USTAWIENIA -->
+  <aside class="sidebar">
+    <div class="app-header">
+      <h1>Przycinanie zdjęć</h1>
+      <p>Kadrowanie, przesuwanie ramki i wyrównywanie</p>
+    </div>
+
+    <div class="card">
+      <div class="card-title">Foldery</div>
+
+      <div class="field-group">
+        <label for="inputDir">Folder źródłowy:</label>
+        <div class="path-row">
+          <input type="text" id="inputDir" placeholder="Ścieżka do folderu wejściowego">
+          <button class="btn btn-browse" id="btnBrowseInput">Wybierz</button>
+        </div>
+      </div>
+
+      <div class="field-group">
+        <label for="outputDir">Folder docelowy:</label>
+        <div class="path-row">
+          <input type="text" id="outputDir" placeholder="Ścieżka do folderu wyjściowego">
+          <button class="btn btn-browse" id="btnBrowseOutput">Wybierz</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header-row">
+        <div class="card-title">Przycinanie (piksele)</div>
+        <button class="btn btn-reset" id="btnResetCrop">Zeruj</button>
+      </div>
+
+      <div class="crop-grid">
+        <div class="crop-input-box pos-top">
+          <span>GÓRA</span>
+          <input type="number" id="cropTop" value="0" min="0">
+        </div>
+
+        <div class="crop-input-box pos-left">
+          <span>LEWO</span>
+          <input type="number" id="cropLeft" value="0" min="0">
+        </div>
+
+        <div class="crop-center-box">PRZESUŃ<br>RAMKĘ</div>
+
+        <div class="crop-input-box pos-right">
+          <span>PRAWO</span>
+          <input type="number" id="cropRight" value="0" min="0">
+        </div>
+
+        <div class="crop-input-box pos-bottom">
+          <span>DÓŁ</span>
+          <input type="number" id="cropBottom" value="0" min="0">
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header-row">
+        <div class="card-title">Prostowanie / Obrót ramki</div>
+        <button class="btn btn-reset" id="btnResetAngle">0°</button>
+      </div>
+
+      <div class="rotate-control">
+        <div class="rotate-header">
+          <span>Kąt obrotu:</span>
+          <div class="rotate-value-wrap">
+            <input type="number" id="cropAngle" value="0" min="-45" max="45" step="0.5">
+            <span>°</span>
+          </div>
+        </div>
+        <input type="range" id="angleSlider" min="-45" max="45" step="0.5" value="0">
+        <div class="rotate-ticks">
+          <span>-45°</span>
+          <span>-15°</span>
+          <span>0°</span>
+          <span>+15°</span>
+          <span>+45°</span>
+        </div>
+      </div>
+    </div>
+
+    <button class="btn btn-primary" id="btnCrop">Przytnij</button>
+  </aside>
+
+  <!-- PRAWY PANEL: PODGLĄD NA ŻYWO -->
+  <main class="preview-area">
+    <header class="preview-topbar">
+      <div class="preview-title">
+        <span>Podgląd na żywo</span>
+        <span class="badge" id="fileBadge">Brak pliku</span>
+      </div>
+
+      <div class="topbar-right">
+        <div class="preview-stats" id="statsBar" style="display:none;">
+          <span>Oryginał: <strong id="origDim">0 × 0 px</strong></span>
+          <span>Wynik: <strong id="newDim">0 × 0 px</strong></span>
+          <span>Plików: <strong id="totalFiles">0</strong></span>
+        </div>
+
+        <div class="theme-toggle" role="group" aria-label="Wybór motywu">
+          <button class="theme-btn active" id="btnThemeDark" title="Tryb ciemny">🌙 Ciemny</button>
+          <button class="theme-btn" id="btnThemeLight" title="Tryb jasny">☀️ Jasny</button>
+        </div>
+      </div>
+    </header>
+
+    <section class="canvas-container" id="canvasContainer">
+      <div class="angle-pill" id="anglePill">0.0°</div>
+
+      <div class="placeholder-box" id="placeholderBox">
+        <h3>Brak podglądu</h3>
+        <p id="placeholderText">Wczytywanie danych z katalogu źródłowego...</p>
+      </div>
+
+      <div class="image-stage" id="imageStage" style="display:none;">
+        <img id="previewImg" src="" alt="Podgląd zdjęcia" draggable="false">
+
+        <div class="crop-frame" id="cropFrame" data-handle="move" title="Chwyć środek ramki, aby ją przesunąć">
+          <!-- Siatka pomocnicza -->
+          <div class="grid-line grid-v1"></div>
+          <div class="grid-line grid-v2"></div>
+          <div class="grid-line grid-h1"></div>
+          <div class="grid-line grid-h2"></div>
+
+          <!-- Uchwyt obrotu -->
+          <div class="rotate-stem"></div>
+          <div class="rotate-handle" data-handle="rotate" title="Przeciągnij w lewo lub w prawo, aby obrócić ramkę">↻</div>
+
+          <!-- Krawędzie -->
+          <div class="crop-edge edge-top" data-handle="top"></div>
+          <div class="crop-edge edge-bottom" data-handle="bottom"></div>
+          <div class="crop-edge edge-left" data-handle="left"></div>
+          <div class="crop-edge edge-right" data-handle="right"></div>
+
+          <!-- Punkty środkowe -->
+          <div class="crop-handle handle-top" data-handle="top" title="Przytnij od góry"></div>
+          <div class="crop-handle handle-bottom" data-handle="bottom" title="Przytnij od dołu"></div>
+          <div class="crop-handle handle-left" data-handle="left" title="Przytnij od lewej"></div>
+          <div class="crop-handle handle-right" data-handle="right" title="Przytnij od prawej"></div>
+
+          <!-- Punkty narożne -->
+          <div class="crop-handle handle-nw" data-handle="nw" title="Lewy górny róg"></div>
+          <div class="crop-handle handle-ne" data-handle="ne" title="Prawy górny róg"></div>
+          <div class="crop-handle handle-sw" data-handle="sw" title="Lewy dolny róg"></div>
+          <div class="crop-handle handle-se" data-handle="se" title="Prawy dolny róg"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div class="toast" id="toast">
+    <div class="toast-title" id="toastTitle"></div>
+    <div class="toast-msg" id="toastMsg"></div>
+  </div>
+
+  <script>
+    let backend = null;
+    let currentImageMeta = null;
+    let toastTimer = null;
+
+    const inputDirEl = document.getElementById('inputDir');
+    const outputDirEl = document.getElementById('outputDir');
+    const cropTopEl = document.getElementById('cropTop');
+    const cropLeftEl = document.getElementById('cropLeft');
+    const cropRightEl = document.getElementById('cropRight');
+    const cropBottomEl = document.getElementById('cropBottom');
+    const cropAngleEl = document.getElementById('cropAngle');
+    const angleSliderEl = document.getElementById('angleSlider');
+    const anglePillEl = document.getElementById('anglePill');
+
+    const previewImgEl = document.getElementById('previewImg');
+    const imageStageEl = document.getElementById('imageStage');
+    const placeholderBoxEl = document.getElementById('placeholderBox');
+    const placeholderTextEl = document.getElementById('placeholderText');
+    const fileBadgeEl = document.getElementById('fileBadge');
+    const statsBarEl = document.getElementById('statsBar');
+    const origDimEl = document.getElementById('origDim');
+    const newDimEl = document.getElementById('newDim');
+    const totalFilesEl = document.getElementById('totalFiles');
+    const cropFrameEl = document.getElementById('cropFrame');
+
+    // Przełącznik motywu (Ciemny / Jasny)
+    const btnThemeDark = document.getElementById('btnThemeDark');
+    const btnThemeLight = document.getElementById('btnThemeLight');
+
+    function setTheme(theme) {
+      if (theme === 'light') {
+        document.body.classList.add('light-theme');
+        btnThemeLight.classList.add('active');
+        btnThemeDark.classList.remove('active');
+      } else {
+        document.body.classList.remove('light-theme');
+        btnThemeDark.classList.add('active');
+        btnThemeLight.classList.remove('active');
+      }
+      try {
+        localStorage.setItem('ui_theme', theme);
+      } catch (e) {}
+    }
+
+    btnThemeDark.addEventListener('click', () => setTheme('dark'));
+    btnThemeLight.addEventListener('click', () => setTheme('light'));
+
+    try {
+      const savedTheme = localStorage.getItem('ui_theme');
+      if (savedTheme === 'light') setTheme('light');
+    } catch (e) {}
+
+    // Stan przeciągania
+    let activeHandle = null;
+    let activeElement = null;
+    let dragStartX = 0;
+    let dragStartY = 0;
+    let initialCrop = { top: 0, left: 0, right: 0, bottom: 0, angle: 0 };
+
+    function parsePayload(raw) {
+      if (!raw) return null;
+      if (typeof raw === 'string') {
+        try {
+          return JSON.parse(raw);
+        } catch (e) {
+          console.error('Błąd parsowania JSON z backendu:', e);
+          return null;
+        }
+      }
+      return raw;
+    }
+
+    function showToast(status, title, message) {
+      const toast = document.getElementById('toast');
+      toast.className = 'toast show ' + (status || 'info');
+      document.getElementById('toastTitle').textContent = title;
+      document.getElementById('toastMsg').textContent = message;
+
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        toast.classList.remove('show');
+      }, 5000);
+    }
+
+    function applyPreviewData(raw) {
+      const data = parsePayload(raw);
+      if (!data || data.status !== 'ok') {
+        currentImageMeta = null;
+        imageStageEl.style.display = 'none';
+        statsBarEl.style.display = 'none';
+        placeholderBoxEl.style.display = 'block';
+        placeholderTextEl.textContent = (data && data.message) ? data.message : 'Brak obrazów do wyświetlenia.';
+        fileBadgeEl.textContent = 'Brak pliku';
+        return;
+      }
+
+      currentImageMeta = data;
+      placeholderBoxEl.style.display = 'none';
+      imageStageEl.style.display = 'inline-block';
+      statsBarEl.style.display = 'flex';
+
+      fileBadgeEl.textContent = data.filename;
+      origDimEl.textContent = `${data.width} × ${data.height} px`;
+      totalFilesEl.textContent = data.total_files;
+
+      previewImgEl.onload = () => {
+        updateCropOverlay();
+      };
+      previewImgEl.src = data.data_url;
+    }
+
+    function refreshPreview() {
+      if (!backend) return;
+      backend.get_preview(inputDirEl.value.trim(), (raw) => {
+        applyPreviewData(raw);
+      });
+    }
+
+    function updateCropOverlay() {
+      if (!currentImageMeta || !previewImgEl.complete) return;
+
+      const origW = currentImageMeta.width;
+      const origH = currentImageMeta.height;
+      const dispW = previewImgEl.clientWidth;
+      const dispH = previewImgEl.clientHeight;
+
+      if (origW <= 0 || origH <= 0 || dispW <= 0 || dispH <= 0) return;
+
+      let topPx = Math.max(0, parseInt(cropTopEl.value, 10) || 0);
+      let bottomPx = Math.max(0, parseInt(cropBottomEl.value, 10) || 0);
+      let leftPx = Math.max(0, parseInt(cropLeftEl.value, 10) || 0);
+      let rightPx = Math.max(0, parseInt(cropRightEl.value, 10) || 0);
+      let angleDeg = parseFloat(cropAngleEl.value) || 0;
+
+      if (leftPx + rightPx >= origW) {
+        rightPx = Math.max(0, origW - leftPx - 1);
+      }
+      if (topPx + bottomPx >= origH) {
+        bottomPx = Math.max(0, origH - topPx - 1);
+      }
+
+      const finalW = origW - leftPx - rightPx;
+      const finalH = origH - topPx - bottomPx;
+
+      if (finalW <= 0 || finalH <= 0) {
+        newDimEl.textContent = 'Nieprawidłowy rozmiar!';
+        newDimEl.style.color = 'var(--danger)';
+        cropFrameEl.classList.add('invalid');
+      } else {
+        newDimEl.textContent = `${finalW} × ${finalH} px`;
+        newDimEl.style.color = 'var(--accent)';
+        cropFrameEl.classList.remove('invalid');
+      }
+
+      const scaleX = dispW / origW;
+      const scaleY = dispH / origH;
+
+      const mTop = Math.min(dispH, topPx * scaleY);
+      const mBottom = Math.min(dispH, bottomPx * scaleY);
+      const mLeft = Math.min(dispW, leftPx * scaleX);
+      const mRight = Math.min(dispW, rightPx * scaleX);
+
+      const innerH = Math.max(10, dispH - mTop - mBottom);
+      const innerW = Math.max(10, dispW - mLeft - mRight);
+
+      cropFrameEl.style.top = `${mTop}px`;
+      cropFrameEl.style.left = `${mLeft}px`;
+      cropFrameEl.style.width = `${innerW}px`;
+      cropFrameEl.style.height = `${innerH}px`;
+      cropFrameEl.style.transform = `rotate(${angleDeg}deg)`;
+    }
+
+    // Obsługa interakcji: uchwyty, krawędzie, przesuwanie całej ramki i obrót
+    document.querySelectorAll('[data-handle]').forEach(el => {
+      el.addEventListener('pointerdown', (e) => {
+        if (!currentImageMeta || !previewImgEl.complete) return;
+        // Ignoruj jeśli kliknięto dziecko mające własny data-handle
+        if (e.target !== el && e.target.hasAttribute('data-handle')) return;
+
+        e.preventDefault();
+        e.stopPropagation();
+
+        activeHandle = el.dataset.handle;
+        activeElement = el;
+        if (el.classList.contains('crop-handle') || el.classList.contains('rotate-handle')) {
+          el.classList.add('active');
+        }
+        if (activeHandle === 'rotate') {
+          anglePillEl.textContent = `${(parseFloat(cropAngleEl.value) || 0).toFixed(1)}°`;
+          anglePillEl.classList.add('visible');
+        }
+
+        dragStartX = e.clientX;
+        dragStartY = e.clientY;
+        initialCrop = {
+          top: parseInt(cropTopEl.value, 10) || 0,
+          bottom: parseInt(cropBottomEl.value, 10) || 0,
+          left: parseInt(cropLeftEl.value, 10) || 0,
+          right: parseInt(cropRightEl.value, 10) || 0,
+          angle: parseFloat(cropAngleEl.value) || 0
+        };
+
+        try {
+          el.setPointerCapture(e.pointerId);
+        } catch (err) {}
+      });
+    });
+
+    window.addEventListener('pointermove', (e) => {
+      if (!activeHandle || !currentImageMeta) return;
+      e.preventDefault();
+
+      const dispW = previewImgEl.clientWidth;
+      const dispH = previewImgEl.clientHeight;
+      const origW = currentImageMeta.width;
+      const origH = currentImageMeta.height;
+
+      if (dispW <= 0 || dispH <= 0) return;
+
+      // Obracanie ramki wokół jej środka
+      if (activeHandle === 'rotate') {
+        const frameRect = cropFrameEl.getBoundingClientRect();
+        const centerX = frameRect.left + frameRect.width / 2;
+        const centerY = frameRect.top + frameRect.height / 2;
+
+        // Kąt od środka ramki do kursora (0° na górze)
+        const rad = Math.atan2(e.clientX - centerX, -(e.clientY - centerY));
+        let deg = rad * (180 / Math.PI);
+        deg = Math.max(-45, Math.min(45, Math.round(deg * 2) / 2));
+
+        cropAngleEl.value = deg;
+        angleSliderEl.value = deg;
+        anglePillEl.textContent = `${deg.toFixed(1)}°`;
+        updateCropOverlay();
+        return;
+      }
+
+      const dxScreen = e.clientX - dragStartX;
+      const dyScreen = e.clientY - dragStartY;
+
+      // Przesuwanie całej ramki (zachowuje stałą szerokość i wysokość przyciętego okna!)
+      if (activeHandle === 'move') {
+        const dPxX = Math.round(dxScreen * (origW / dispW));
+        const dPxY = Math.round(dyScreen * (origH / dispH));
+
+        const maxShiftRight = initialCrop.right;
+        const maxShiftLeft = -initialCrop.left;
+        const clampedDx = Math.max(maxShiftLeft, Math.min(maxShiftRight, dPxX));
+
+        const maxShiftDown = initialCrop.bottom;
+        const maxShiftUp = -initialCrop.top;
+        const clampedDy = Math.max(maxShiftUp, Math.min(maxShiftDown, dPxY));
+
+        cropLeftEl.value = initialCrop.left + clampedDx;
+        cropRightEl.value = initialCrop.right - clampedDx;
+        cropTopEl.value = initialCrop.top + clampedDy;
+        cropBottomEl.value = initialCrop.bottom - clampedDy;
+
+        updateCropOverlay();
+        return;
+      }
+
+      // Zmiana rozmiaru uchwytami z uwzględnieniem aktualnego kąta obrotu ramki
+      const angleRad = ((parseFloat(cropAngleEl.value) || 0) * Math.PI) / 180;
+      const cosA = Math.cos(angleRad);
+      const sinA = Math.sin(angleRad);
+
+      // Rzutowanie wektora ruchu myszy na lokalne osie obróconej ramki
+      const dxLocal = dxScreen * cosA + dyScreen * sinA;
+      const dyLocal = -dxScreen * sinA + dyScreen * cosA;
+
+      const dPxX = Math.round(dxLocal * (origW / dispW));
+      const dPxY = Math.round(dyLocal * (origH / dispH));
+
+      if (activeHandle.includes('top') || activeHandle === 'nw' || activeHandle === 'ne') {
+        let newTop = initialCrop.top + dPxY;
+        newTop = Math.max(0, Math.min(newTop, origH - initialCrop.bottom - 10));
+        cropTopEl.value = newTop;
+      }
+      if (activeHandle.includes('bottom') || activeHandle === 'sw' || activeHandle === 'se') {
+        let newBottom = initialCrop.bottom - dPxY;
+        newBottom = Math.max(0, Math.min(newBottom, origH - initialCrop.top - 10));
+        cropBottomEl.value = newBottom;
+      }
+      if (activeHandle.includes('left') || activeHandle === 'nw' || activeHandle === 'sw') {
+        let newLeft = initialCrop.left + dPxX;
+        newLeft = Math.max(0, Math.min(newLeft, origW - initialCrop.right - 10));
+        cropLeftEl.value = newLeft;
+      }
+      if (activeHandle.includes('right') || activeHandle === 'ne' || activeHandle === 'se') {
+        let newRight = initialCrop.right - dPxX;
+        newRight = Math.max(0, Math.min(newRight, origW - initialCrop.left - 10));
+        cropRightEl.value = newRight;
+      }
+
+      updateCropOverlay();
+    });
+
+    function endDrag(e) {
+      if (activeElement) {
+        activeElement.classList.remove('active');
+        try {
+          activeElement.releasePointerCapture(e.pointerId);
+        } catch (err) {}
+      }
+      anglePillEl.classList.remove('visible');
+      activeHandle = null;
+      activeElement = null;
+    }
+
+    window.addEventListener('pointerup', endDrag);
+    window.addEventListener('pointercancel', endDrag);
+
+    imageStageEl.addEventListener('dragstart', (e) => e.preventDefault());
+    window.addEventListener('resize', updateCropOverlay);
+
+    // Synchronizacja pól liczbowych i suwaka kąta
+    [cropTopEl, cropLeftEl, cropRightEl, cropBottomEl].forEach(el => {
+      el.addEventListener('input', updateCropOverlay);
+    });
+
+    angleSliderEl.addEventListener('input', () => {
+      cropAngleEl.value = angleSliderEl.value;
+      updateCropOverlay();
+    });
+
+    cropAngleEl.addEventListener('input', () => {
+      let val = parseFloat(cropAngleEl.value);
+      if (isNaN(val)) val = 0;
+      val = Math.max(-45, Math.min(45, val));
+      angleSliderEl.value = val;
+      updateCropOverlay();
+    });
+
+    inputDirEl.addEventListener('change', refreshPreview);
+
+    document.getElementById('btnResetCrop').addEventListener('click', () => {
+      cropTopEl.value = 0;
+      cropLeftEl.value = 0;
+      cropRightEl.value = 0;
+      cropBottomEl.value = 0;
+      updateCropOverlay();
+    });
+
+    document.getElementById('btnResetAngle').addEventListener('click', () => {
+      cropAngleEl.value = 0;
+      angleSliderEl.value = 0;
+      updateCropOverlay();
+    });
+
+    document.getElementById('btnBrowseInput').addEventListener('click', () => {
+      if (!backend) return;
+      backend.select_folder(inputDirEl.value, (selectedPath) => {
+        if (selectedPath) {
+          inputDirEl.value = selectedPath;
+          refreshPreview();
+        }
+      });
+    });
+
+    document.getElementById('btnBrowseOutput').addEventListener('click', () => {
+      if (!backend) return;
+      backend.select_folder(outputDirEl.value, (selectedPath) => {
+        if (selectedPath) {
+          outputDirEl.value = selectedPath;
+        }
+      });
+    });
+
+    document.getElementById('btnCrop').addEventListener('click', () => {
+      if (!backend) return;
+      const btn = document.getElementById('btnCrop');
+      btn.disabled = true;
+      btn.textContent = 'Przetwarzanie...';
+
+      const inDir = inputDirEl.value.trim();
+      const outDir = outputDirEl.value.trim();
+      const left = parseInt(cropLeftEl.value, 10) || 0;
+      const right = parseInt(cropRightEl.value, 10) || 0;
+      const top = parseInt(cropTopEl.value, 10) || 0;
+      const bottom = parseInt(cropBottomEl.value, 10) || 0;
+      const angle = parseFloat(cropAngleEl.value) || 0.0;
+
+      backend.crop_images(inDir, outDir, left, right, top, bottom, angle, (raw) => {
+        btn.disabled = false;
+        btn.textContent = 'Przytnij';
+        const res = parsePayload(raw);
+        if (res) {
+          showToast(res.status, res.title, res.message);
+        }
+      });
+    });
+
+    new QWebChannel(qt.webChannelTransport, (channel) => {
+      backend = channel.objects.backend;
+      backend.get_initial_state((raw) => {
+        const state = parsePayload(raw);
+        if (state) {
+          inputDirEl.value = state.input_dir;
+          outputDirEl.value = state.output_dir;
+          applyPreviewData(state.preview);
+        }
+      });
+    });
+  </script>
+</body>
+</html>
